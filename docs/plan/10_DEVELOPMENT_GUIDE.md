@@ -91,7 +91,6 @@ docs/
     ├── 06_AGENT_OFFICE_UI.md
     ├── 07_API_DB_SPEC.md
     ├── 08_EVALUATION_TEST_PLAN.md
-    ├── 09_TEAM_ROLES.md
     └── 10_DEVELOPMENT_GUIDE.md
 ```
 

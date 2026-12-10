@@ -933,24 +933,3 @@ Baseline 측정 후 현실적인 Acceptance Threshold를 설정한다.
 챗봇과 구분한다.
 
 ------------------------------------------------------------------------
-
-## 43. 다음 문서
-
-다음 산출물:
-
-**`09_TEAM_ROLES.md`**
-
-다음 내용을 정의한다.
-
--   5인 팀 역할
--   공통 학습 영역
--   ML/DL 담당
--   RAG 담당
--   LangGraph/Agent 담당
--   Frontend/Agent Office 담당
--   Integration/QA/Deployment
--   취업 준비 팀원의 Portfolio 산출물
--   Module Owner와 Cross Review
--   Git Branch / PR 원칙
--   개인 기여도 기록
--   전체 팀이 RAG/LangGraph를 경험하는 공통 Mini Project
