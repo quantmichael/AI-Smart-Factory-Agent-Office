@@ -37,28 +37,71 @@ AI Smart Factory Agent Office는 하나의 Measurement에서 다음 흐름을 �
 
 ## 3. End-to-End Agent Workflow
 
+### A. 저장 데이터 진단 · LangGraph
+
 ```mermaid
 flowchart TD
-    A[Recorded Paderborn Measurement] --> B[Feature Extraction]
-    B --> C[Random Forest Detection]
-    C --> D{Normal or Abnormal}
-    D -->|NORMAL| E[Skip RAG and Diagnosis]
-    E --> F[Normal Report]
-    D -->|ABNORMAL| G[RAG Retrieval]
-    G --> H[Evidence and Citation]
-    H --> I[Diagnosis]
-    I --> J[Evidence Verification]
-    J --> K[Inspection Plan]
-    K --> L[Action Recommendation]
-    L --> M{Human Review Required}
-    M -->|No| N[Final Report]
-    M -->|Yes| O[HITL Waiting]
-    O --> P[Approve, Revise, or Reject]
-    P --> Q[Checkpoint Resume]
-    Q --> N
-    F --> R[Run History and Memory]
-    N --> R
+    A[저장된 Paderborn Measurement 선택] --> B[센서 데이터와 설비 이력 불러오기]
+    B --> C[특징 추출과 Random Forest 판정]
+    C --> D{정상 또는 손상 의심}
+    D -->|정상| E[RAG 생략 · 정상 보고서]
+    D -->|손상 의심| F{점검 이미지 첨부}
+    F -->|있음| G[이미지 관찰 결과 반영]
+    F -->|없음| H[RAG 기술문서 검색]
+    G --> H
+    H --> I[근거 기반 진단 · 출처 검증]
+    I --> J{근거 상태}
+    J -->|충분| K[점검 계획]
+    J -->|부분 또는 충돌| L[질문 보완 · 근거 재검색]
+    L --> H
+    J -->|부족 또는 재시도 한도| M[추가 정보 요청 또는 한계 명시]
+    M -->|사람의 답변| H
+    M -->|정보 부족 지속| N[한계 명시 보고서]
+    K --> U[조치 권고]
+    U --> O{중요 조치 검토 필요}
+    O -->|아니요| P[최종 보고서]
+    O -->|예| Q[HITL 대기 · 체크포인트 저장]
+    Q --> R[승인 · 수정 요청 · 거절]
+    R -->|수정 요청| U
+    R -->|승인 또는 거절| P
+    E --> S[Run 이력 · 이벤트 저장]
+    N --> S
+    P --> S
 ```
+
+프런트엔드는 실행 이벤트를 SSE로 표시합니다. 정상 판정은 RAG를 건너뛰고,
+손상 의심 경로에서만 기술문서 근거와 선택적 이미지 관찰을 사용합니다. 근거가
+부족하거나 충돌하면 재검색·추가 정보 요청·한계 명시 중 하나로 분기합니다.
+관련 구현: [`graph.py`](backend/app/agent/graph.py),
+[`routing.py`](backend/app/agent/routing.py),
+[`nodes.py`](backend/app/agent/nodes.py).
+
+### B. 실시간 합성 장비 감시 · 별도 데모 흐름
+
+```mermaid
+flowchart LR
+    A[베어링 또는 펌프 시뮬레이터 가동] --> B[프로필 기반 합성 센서 신호 생성]
+    B --> C[수집 API로 1초 신호 구간 전송]
+    C --> D[신호 · 장비 상태 저장]
+    D --> E{에이전트 감시 실행 중}
+    E -->|아니요| F[수집·저장만 계속]
+    E -->|예| G[RMS 데모 규칙 판정]
+    E -->|후보 모델 연결 시| H[합성 ML 그림자 추론]
+    G --> I[연속 구간 기준으로 RMS 데모 경보]
+    H --> J{합성 데모 경보 승인}
+    J -->|예| K[별도 ML 데모 경보]
+    J -->|아니요| L[참고 결과만 표시]
+    D --> M[실시간 감시 화면 갱신]
+    I --> M
+    K --> M
+    L --> M
+```
+
+장비 가동·중단은 각 시뮬레이터 화면에서, 감시 시작·중지는 Agent Office에서
+각각 제어합니다. 감시를 중지해도 신호 수집·저장은 계속됩니다. 화면은 백엔드
+상태를 주기적으로 조회하며, 신호가 끊기면 정상 판정 대신 수신 지연 상태를
+표시합니다. 이 실시간 데모는 위 LangGraph·RAG 진단 워크플로와 연결되지
+않으며 실제 장비를 제어하지 않습니다.
 
 ## 4. Representative Scenarios
 
