@@ -2,7 +2,7 @@
 
 저장된 제조설비 측정 데이터를 ML로 분석하고, 기술문서 Evidence를 이용해 진단·점검·조치 권고까지 연결하는 **Evidence-grounded AI Agent MVP**입니다.
 
-> 현재 입력은 Paderborn의 저장 Measurement Replay입니다. 실제 공장 센서의 연속 수집이나 PLC 자동제어 기능은 포함하지 않습니다.
+> 기존 진단 워크플로의 입력은 Paderborn 저장 Measurement Replay입니다. 별도의 합성 신호 수집·데모 감시 기능을 추가했으며, 실제 공장 센서 수집이나 PLC 자동제어 기능은 포함하지 않습니다.
 
 ![현재 통합 관제 화면 · 진단 대기 상태](artifacts/ui/agent_office/integrated_control_20261016.png)
 
@@ -16,7 +16,6 @@
 | 순환 펌프 설비 시뮬레이터 | [펌프 장비](https://pump.aipath.kr/) |
 
 > 검증을 위한 외부 접속 주소입니다.
-
 
 ## 1. Problem
 
@@ -147,6 +146,9 @@ Storage
 
 Source of truth는 Measurement Adapter, `AnalysisResult`, `EvidenceObject`, LangGraph `AgentState`, Equipment Memory, `VisualObservation`, persisted Run/Event로 분리되어 있습니다.
 
+별도 합성 장비 데모는 장비 시뮬레이터 → 수집 API → 실시간 SQLite → 감시 화면
+경로로 동작하며, 위 LangGraph 진단 경로와 독립적입니다.
+
 ## 7. Technology Stack
 
 | 영역 | 기술 |
@@ -157,6 +159,7 @@ Source of truth는 Measurement Adapter, `AnalysisResult`, `EvidenceObject`, Lang
 | RAG | Chroma 1.x, local HashingVectorizer |
 | Storage | SQLite, Chroma persistence |
 | Frontend | Next.js 16.3.5, React 19, TypeScript 5.9 |
+| 합성 장비 데모 | 독립 Python HTTP 서버, FastAPI 수집 API, SQLite, Next.js 감시 화면 |
 | Test | pytest, Node test runner, TypeScript compiler, Next.js production build |
 
 정확한 Python 호환 범위는 [backend/requirements.txt](backend/requirements.txt), Frontend 버전은 [frontend/package.json](frontend/package.json)을 기준으로 합니다.
@@ -181,7 +184,8 @@ Paderborn Dataset과 Dataset에 포함된 Fact Sheet·Measurement Log는
 방법은 [Setup](#16-setup), 상세한 출처·재배포 범위는
 [Sources / Attribution](#22-sources--attribution)을 참조하십시오. 현장 Sensor, MQTT,
 OPC-UA, API 입력이 확보되면 Measurement Adapter 앞단을 교체·확장할 수 있으나,
-해당 실시간 수집기는 현재 구현되어 있지 않습니다.
+실제 현장 장비용 수집기는 아직 구현되어 있지 않습니다. 별도의 합성 장비
+시뮬레이터 수집 데모만 구현되어 있습니다.
 
 ## 9. ML
 
@@ -263,8 +267,11 @@ Run, ordered Agent Event, Human Request, Evidence/Citation, LangGraph Checkpoint
 
 ```text
 backend/              FastAPI, ML, RAG, Agent, Memory, Vision, tests
+backend/app/live/     합성 신호 수집, 데모 판정, 그림자 추론
 frontend/             Next.js application and frontend tests
 config/               frozen MVP interface and demo scenarios
+config/equipment_profiles/  베어링·펌프 합성 장비 프로필
+simulator/            독립 장비 제어 화면과 신호 생성 서버
 data/                 dataset metadata and local raw-data location
 knowledge/            source manifest and local knowledge locations
 artifacts/ml/         active model and evaluation artifacts
@@ -385,7 +392,7 @@ npm run build
 
 ## 19. Known Limitations
 
-- Recorded Data 기반이며 실제 공장 Sensor Streaming이 아닙니다.
+- 기존 LangGraph 진단은 Recorded Data 기반입니다. 별도 실시간 감시는 합성 신호 데모이며 실제 공장 Sensor Streaming이 아닙니다.
 - 세 Bearing ID가 train/test에 공유되어 unseen-bearing generalization은 검증되지 않았습니다.
 - HashingVectorizer는 다국어 semantic embedding이 아니며 사용자 한국어 검색만 제한적 규칙 기반 영문 query로 변환합니다.
 - Vision provider는 해상도·밝기·대비·사용 가능성을 관찰하며 고장 판독 모델이 아닙니다.
@@ -495,3 +502,62 @@ Dataset, 기술문서, 오픈소스 라이브러리, AI 개발도구의 파일�
 외부 자산에는 각 권리자의 라이선스와 이용조건이 계속 적용됩니다. 이 저장소에는 현재
 프로젝트 전체에 적용되는 별도 오픈소스 라이선스가 선언되어 있지 않으므로, 저장소 공개가
 프로젝트 코드의 자유로운 복제·재사용을 허가한다는 의미는 아닙니다.
+
+## 23. 장비 시뮬레이터와 실시간 감시 데모
+
+기존 Paderborn Measurement 진단과 별도로, **베어링 시험 설비**와 **순환 펌프 설비**를
+모사하는 두 독립 프로세스가 합성 센서 신호를 Agent Office로 보냅니다. 이는 실제
+PLC·현장 센서와 연결된 시스템이 아닙니다. 화면 주소는 위 [Live Demo](#live-demo)에
+정리되어 있습니다.
+
+| 구성 | 현재 구현 |
+|---|---|
+| 장비 시뮬레이터 | 장비별 독립 화면에서 가동·중단, 정상·이상 시나리오, 운전값과 데이터 전송 간격을 제어합니다. |
+| 장비 프로필 | `config/equipment_profiles/`의 JSON으로 센서·운전값·합성 신호·데모 판정 기준을 정의합니다. 프로필 교체만으로 실제 장비의 물리 동작이 재현되지는 않습니다. |
+| 신호 수집 | 1초 길이의 합성 신호 구간과 장비 상태를 인증된 API로 수신해 SQLite에 저장합니다. 중복 구간은 멱등 처리하고, 수신이 끊기면 지연 상태를 표시합니다. |
+| 감시 제어 | Agent Office에서 설비별 감시를 시작·중지합니다. 감시 중지 후에도 장비가 보내는 신호는 계속 수집·저장됩니다. |
+| 기본 판정 | 서버에 등록된 장비 프로필의 RMS 기준과 연속 구간 조건으로 정상·이상 및 데모 경보를 판정합니다. |
+| ML 시험 | 프로필에 연결된 합성 데이터 후보 모델이 있으면 새 신호를 그림자 추론합니다. 명시적으로 승인된 **합성 데모 모델**만 별도 ML 데모 경보에 사용할 수 있습니다. |
+| 화면 | 장비 운전·파형과 에이전트 감시 상태·판정·경보 이력을 분리해 보여줍니다. 감시 화면은 백엔드 상태를 주기적으로 조회합니다. |
+
+합성 모델은 시뮬레이터 생성 규칙에 맞춘 시험용입니다. 기존 Paderborn Random
+Forest 모델을 이 신호에 그대로 적용하지 않으며, 실시간 감시 결과가 위
+LangGraph·RAG 진단이나 설비 자동제어를 실행하지도 않습니다. 그림자 추론과 RMS
+규칙의 일치율은 실측 고장 정답이 없으므로 **모델 정확도**가 아닙니다.
+
+### 로컬 실행
+
+먼저 `backend/.env`에 `LIVE_INGEST_TOKEN`과 `LIVE_CONTROL_TOKEN`을 각각
+설정합니다. 두 시뮬레이터에는 수집 키와 각 장비의
+`SIMULATOR_CONTROL_TOKEN`을 환경변수로 전달합니다. 아래 명령은 각각
+**별도 터미널**에서 저장소 루트 기준으로 실행합니다.
+
+```bash
+# Agent Office API
+cd backend && .venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000
+
+# 베어링 시뮬레이터: 환경변수 설정 후 저장소 루트에서 실행
+python3 simulator/server.py --endpoint http://127.0.0.1:8000 \
+  --port 8200 --spool /tmp/bearing-demo-spool.sqlite3
+
+# 펌프 시뮬레이터: 환경변수 설정 후 저장소 루트에서 실행
+python3 simulator/server.py --endpoint http://127.0.0.1:8000 \
+  --port 8201 --profile config/equipment_profiles/pump_demo_v1.json \
+  --spool /tmp/pump-demo-spool.sqlite3
+```
+
+프런트엔드는 기존 [Run](#17-run) 절차로 실행합니다. 장비 제어 키와 감시 제어
+키는 서로 다릅니다. 시연용 키 자동 입력은 기본적으로 꺼져 있으며, 화면에
+접근한 사람에게 키가 노출되는 설정이므로 공개 운영에서 켜지 않도록 합니다.
+수집 키는 화면에 제공하지 않습니다.
+
+외부 도메인용 Agent Office는 `scripts/start_custom_domain_production.sh`로
+시작하고 `scripts/stop_custom_domain_production.sh`로 중지합니다. 별도 실행한
+시뮬레이터와 Cloudflare Tunnel은 이 중지 스크립트의 대상이 아닙니다.
+
+장비별 후보 모델의 오프라인 데이터 검증·학습·시험 도구는
+`scripts/validate_live_ml_dataset.py`, `scripts/train_live_ml_candidate.py`,
+`scripts/predict_live_ml_candidate.py`입니다. 후보 모델을 실시간 그림자 추론에
+연결하려면 `LIVE_SHADOW_MODELS`를 설정하고, 별도 합성 데모 경보를 쓰려면
+승인 메타데이터와 `LIVE_DEMO_ML_ALERT_MODELS`가 모두 필요합니다. 이 절차는
+실제 장비용 모델 검증이나 운영 경보 승인을 대신하지 않습니다.
